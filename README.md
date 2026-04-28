@@ -1,97 +1,101 @@
-# OrderCapture — AI-Driven Order Screenshot Recognition Agent
+<h1 align="center">OrderCapture</h1>
 
-> A macOS native menu-bar agent that captures e-commerce customer-service screenshots, extracts order data via **dual VLM cross-validation**, and auto-writes to Lark (Feishu) spreadsheets — turning a 30-second manual workflow into a 3-second automated one.
+<p align="center">
+  <strong>AI 驱动的订单截图识别 Agent</strong><br>
+  macOS 原生菜单栏 Agent：冻结截图 → 双 VLM 交叉验证 → 自动写入飞书多维表格<br>
+  将客服 30 秒的手动录入压缩至 3 秒
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Swift-5.9-orange" alt="Swift 5.9">
+  <img src="https://img.shields.io/badge/platform-macOS%2013%2B-blue" alt="macOS 13+">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="MIT">
+  <a href="./README_EN.md">English</a>
+</p>
 
 ---
 
-## Problem
+## 核心痛点
 
-E-commerce customer-service reps (especially on Xiaohongshu / RED) must manually read order IDs from a fast-scrolling chat interface, type them into a spreadsheet, and attach the relevant product image. At peak traffic this repetitive task becomes a bottleneck and error source — a single mistyped digit in an 18-character order ID (`P` + 18 digits) invalidates the entire entry.
+电商客服（小红书等平台）每天需要从快速滚动的聊天界面中手动读取 18 位订单号（`P` + 18 位数字），逐条录入飞书表格并附上商品图片。高峰期重复劳动极大，一个数字输错就整条作废。
 
-## Solution — Dual-AI Agent Pipeline
+## 双 AI Agent Pipeline
 
-OrderCapture orchestrates two independent Vision-Language Models in a **verify-then-commit** loop:
+OrderCapture 编排两个独立的视觉语言模型，形成 **verify-then-commit** 闭环：
 
 ```
-  Hotkey ⌘⇧S
+  快捷键 ⌘⇧S
       │
       ▼
 ┌──────────────────────────┐
-│  Frozen Screenshot        │   CGDisplayCreateImage → static overlay
-│  (frame-freeze capture)   │   eliminates scroll interference
+│  冻结截图                  │   CGDisplayCreateImage → 静态覆盖层
+│  (画面瞬间冻结)            │   消除聊天滚动干扰
 └────────────┬─────────────┘
-             │  user selects region
+             │  用户拖选区域
              ▼
 ┌──────────────────────────┐
-│  Primary VLM              │   Extracts:
-│  (Qwen-VL / GLM-4V /     │   • Customer nickname
-│   Doubao-Seed …)          │   • Order ID (P+18d)
-│                           │   • Product image bbox (0-1000 coords)
+│  主 VLM                    │   提取：
+│  (Qwen-VL / GLM-4V /     │   • 用户昵称
+│   Doubao-Seed …)          │   • 订单号 (P+18d)
+│                            │   • 商品图片 bbox (0-1000)
 └────────────┬─────────────┘
              │
              ▼
 ┌──────────────────────────┐
-│  Secondary VLM            │   Independent re-read of the same crop.
-│  (cross-validation)       │   Only proceeds if both AIs agree on
-│                           │   the order ID — otherwise surfaces a
-│                           │   manual-confirmation dialog.
+│  辅助 VLM                  │   独立重新读取同一截图
+│  (交叉验证)                │   仅当两个 AI 对订单号达成共识才继续
+│                            │   不一致 → 弹出人工确认窗口
 └────────────┬─────────────┘
-             │  consensus reached
+             │  共识达成
              ▼
 ┌──────────────────────────┐
-│  Duplicate Check          │   Scans last 100 records for the same
-│                           │   order ID; skips if already processed.
+│  重复检测                   │   扫描最近 100 条记录
+│                            │   相同订单号自动跳过
 └────────────┬─────────────┘
              │
              ▼
 ┌──────────────────────────┐
-│  Feishu / Lark Write      │   • Upload cropped image (multipart)
-│                           │   • Create bitable record with field
-│                           │     mapping (nickname, order, image, time)
+│  飞书 / Lark 写入          │   上传裁剪图片 + 创建多维表格记录
 └────────────┬─────────────┘
              │
              ▼
-        System notification (sound + banner)
+       系统通知（音效 + 横幅）
 ```
 
-### Key Design Decisions
+## 技术亮点
 
-| Challenge | Approach |
-|-----------|----------|
-| Chat keeps scrolling while user tries to screenshot | **Frame-freeze window**: captures screen pixels via `CGDisplayCreateImage` *before* the overlay appears, then displays as a static image the user can calmly select from. |
-| VLM sometimes misreads digits (1/7, 3/8, 5/6) | **Dual-AI cross-validation**: two independent VLMs read the same crop; result is only accepted on consensus. Mismatch triggers a manual-input dialog. |
-| Order ID must be exact (P + 18 digits) | **Regex validation** on both VLM outputs, plus a fallback extraction pattern for partial matches. |
-| Multiple AI providers with different "thinking" APIs | **Provider-agnostic engine**: Alibaba `enable_thinking`, Doubao `reasoning_effort`, Zhipu `thinking.type` are auto-detected from model name and injected per-request. |
-| Credentials must not leak | **All secrets stored in macOS Keychain** (`SecItemAdd` / `SecItemCopyMatching`). Source code contains zero hardcoded keys — `apiKey` fields are empty model defaults. |
+| 挑战 | 方案 |
+|------|------|
+| 聊天持续滚动，截图时机难把握 | **冻结截图窗口**：覆盖层显示前先通过 `CGDisplayCreateImage` 捕获像素，再以静态图呈现供从容框选 |
+| VLM 偶尔误读数字 (1/7, 3/8, 5/6) | **双 AI 交叉验证**：两个独立 VLM 读取同一截图，仅在订单号一致时通过，不一致则弹出人工填写窗口 |
+| 订单号格式必须精确 (P+18 位) | 两层正则校验（精确匹配 + 子串提取），VLM 返回不合法时自动拒绝 |
+| 多家 AI 的「深度思考」API 各不相同 | **Provider 无关引擎**：从模型名自动检测思考模式（阿里 / 豆包 / 智谱）并按需注入请求参数 |
+| 凭据安全 | **飞书凭据存储于 macOS Keychain**（`SecItemAdd` / `SecItemCopyMatching`），AI Provider 配置持久化于 UserDefaults，源码零硬编码密钥 |
 
----
-
-## Architecture
+## 架构
 
 ```
 Sources/OrderCapture/
-├── OrderCaptureApp.swift        @main entry, MenuBarExtra, global hotkey
-├── CaptureManager.swift         Pipeline orchestrator (capture → AI → validate → upload)
-├── AIProviderAPI.swift          Dual-VLM calls + bbox parsing + order-ID regex
-├── FeishuAPI.swift              Lark auth (tenant token) + image upload + record create
-├── FrozenScreenshotWindow.swift Frame-freeze overlay + mouse selection + ESC cancel
-├── ScreenCapture.swift          CGDisplay capture + bbox-guided crop
-├── AppSettings.swift            Keychain CRUD + multi-provider config + thinking-mode routing
-├── HistoryManager.swift         Record persistence (UserDefaults) + image lifecycle
-├── SettingsView.swift           Full settings UI (sidebar layout, 7 tabs)
-├── HistoryView.swift            Record list with retry, copy, manual-input actions
-├── ManualInputView.swift        Fallback dialog when AI consensus fails
-├── PermissionManager.swift      Screen recording / accessibility / notification checks
-├── GeneralSettingsTab.swift     Theme, permissions, config import/export
-├── LogManagementTab.swift       In-app log viewer (last 100 KB)
-└── MenuBarIconView.swift        Animated menu-bar indicator (spinning on processing)
+├── OrderCaptureApp.swift        @main 入口 · MenuBarExtra · 全局快捷键
+├── CaptureManager.swift         Pipeline 编排器 (截图 → AI → 验证 → 上传)
+├── AIProviderAPI.swift          双 VLM 调用 · bbox 解析 · 订单号正则
+├── FeishuAPI.swift              飞书鉴权 · 图片上传 · 记录创建
+├── FrozenScreenshotWindow.swift 冻结截图覆盖层 · 鼠标框选 · ESC 取消
+├── ScreenCapture.swift          CGDisplay 截取 · bbox 引导裁剪
+├── AppSettings.swift            Keychain CRUD · 多 Provider 配置 · 思考模式路由
+├── HistoryManager.swift         记录持久化 · 图片生命周期管理
+├── SettingsView.swift           侧边栏设置界面 (7 个 Tab)
+├── HistoryView.swift            历史记录列表 · 重试 · 复制 · 手动填写
+├── ManualInputView.swift        AI 共识失败时的人工确认对话框
+├── PermissionManager.swift      屏幕录制 · 辅助功能 · 通知权限
+├── GeneralSettingsTab.swift     主题 · 权限 · 配置导入/导出
+├── LogManagementTab.swift       应用内日志查看器 (最近 100KB)
+└── MenuBarIconView.swift        菜单栏动态图标 (处理中旋转)
 ```
 
-Tech stack: **Swift / SwiftUI** · **macOS MenuBarExtra** (Ventura+) · **Security.framework** (Keychain) · **KeyboardShortcuts** (SPM)
+**技术栈**：Swift / SwiftUI · macOS MenuBarExtra (Ventura+) · Security.framework (Keychain) · KeyboardShortcuts (SPM)
 
----
-
-## Quick Start
+## 快速开始
 
 ```bash
 git clone https://github.com/<your-username>/OrderCapture.git
@@ -101,33 +105,38 @@ swift build -c release
 open dist/OrderCapture.app
 ```
 
-Grant **Screen Recording** and **Accessibility** permissions on first launch, then configure:
+首次启动授予 **屏幕录制** 和 **辅助功能** 权限，然后配置：
 
-1. **AI Provider** — any OpenAI-compatible VLM endpoint (Qwen-VL, GLM-4V, Doubao-Seed, …)
-2. **Feishu / Lark** — App ID, App Secret, Bitable App Token, Table ID
-3. **Field Mapping** — map extracted fields to your spreadsheet columns
+1. **AI Provider** — 任何 OpenAI 兼容的 VLM 端点
+2. **飞书 / Lark** — App ID · App Secret · 多维表格 App Token · Table ID
+3. **字段映射** — 将提取字段映射到你的表格列
 
-Press **⌘⇧S** on any customer-service chat to capture → extract → write.
+在任意客服对话界面按 **⌘⇧S** 即可 截图 → 提取 → 写入。
 
----
+## 支持的 AI 服务商
 
-## Supported AI Providers
+| 服务商 | 思考模式 | 测试模型 |
+|--------|---------|---------|
+| 阿里 (通义千问) | `extra_body.enable_thinking` | `qwen3-vl-flash` |
+| 智谱 (GLM) | `thinking.type: enabled` | `glm-4v-plus` |
+| 豆包 (火山引擎) | `reasoning_effort` | `doubao-seed-1-6-lite-251015` |
+| 其他 OpenAI 兼容 | — | 任何视觉模型 |
 
-| Provider | Thinking Mode | Tested Models |
-|----------|--------------|---------------|
-| Alibaba (Qwen) | `extra_body.enable_thinking` | `qwen3-vl-flash` |
-| Zhipu (GLM) | `thinking.type: enabled` | `glm-4v-plus` |
-| Doubao (Volcengine) | `reasoning_effort` (minimal/low/medium/high) | `doubao-seed-1-6-lite-251015` |
-| Any OpenAI-compatible | — | Any vision model |
+## 使用流程
 
----
+1. 在小红书客服工作台打开订单对话
+2. 按 `⌘⇧S` — 界面瞬间冻结
+3. 拖动鼠标框选包含订单信息的区域
+4. 松开鼠标 — Agent 自动完成识别、验证、录入
+5. 系统通知确认结果（成功音效 / 失败警告）
 
-## Configuration Import/Export
+**其他功能**：历史记录查看与重试 · 调试模式 · 配置导入导出 · 应用内日志查看
 
-Settings → General → Export/Import a JSON file containing all AI providers, Feishu credentials, field mappings, and theme preference. Useful for team rollouts or machine migration.
+## 文档
 
----
+- [更新日志](docs/CHANGELOG.md) · [Changelog](docs/CHANGELOG_EN.md)
+- [故障排查](docs/TROUBLESHOOTING.md) · [Troubleshooting](docs/TROUBLESHOOTING_EN.md)
 
-## License
+## 许可证
 
 MIT
