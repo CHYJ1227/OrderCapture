@@ -1,0 +1,42 @@
+# Build artifacts
+.build/
+build/
+dist/
+*.app/
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+
+# Swift Package Manager
+.swiftpm/
+Package.resolved
+
+# Xcode
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+*.xccheckout
+*.moved-aside
+DerivedData/
+
+# IDE
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Secrets
+*.env
+*credentials*
+*.pem
+*.key
+
+# Backups
+backups/
+
+# Logs
+*.log
